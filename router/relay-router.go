@@ -17,6 +17,8 @@ func SetRelayRouter(router *gin.Engine) {
 	router.Use(middleware.DecompressRequestMiddleware())
 	router.Use(middleware.BodyStorageCleanup()) // 清理请求体存储
 	router.Use(middleware.StatsMiddleware())
+	// Seedance 素材接口透传：只转发到绑定了 doubao 插件的渠道，不影响其他路由。
+	router.POST("/api/v3/asset", middleware.TokenAuth(), controller.ProxySeedanceAsset)
 	// https://platform.openai.com/docs/api-reference/introduction
 	modelsRouter := router.Group("/v1/models")
 	modelsRouter.Use(middleware.RouteTag("relay"))

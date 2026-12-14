@@ -1671,18 +1671,26 @@ func RespondTaskPluginError(c *gin.Context, taskErr *dto.TaskError) bool {
 		// routes.
 		sanitized.Code, sanitized.Message, sanitized.Retryable = taskErr.Code, common.PublicErrorText(taskErr.Message), false
 	}
+	// 原生错误透传：上游原始错误保留其 code，不按状态码归一化。
+	if taskErr.NativeError && strings.TrimSpace(taskErr.Code) != "" {
+		sanitized.Code = strings.TrimSpace(taskErr.Code)
+	}
 	requestID := c.GetString(common.RequestIdKey)
 	hasRenderer, err := pinned.Plugin.Engine.HasCallablePath(c.Request.Context(), "native", "error")
 	requestValue, exists := c.Get(pluginruntime.ContextKeyRouteRequest)
 	requestContext, ok := requestValue.(pluginruntime.RouteRequestContext)
 	if err == nil && hasRenderer && exists && ok {
-		body, callErr := pinned.Plugin.Engine.CallMember(c.Request.Context(), "native", "error", requestContext.JSValue(), map[string]any{
+		payload := map[string]any{
 			"code":       sanitized.Code,
 			"message":    sanitized.Message,
 			"httpStatus": sanitized.HTTPStatus,
 			"retryable":  sanitized.Retryable,
 			"requestId":  requestID,
-		})
+		}
+		if taskErr.NativeError {
+			payload["body"] = taskErr.Data
+		}
+		body, callErr := pinned.Plugin.Engine.CallMember(c.Request.Context(), "native", "error", requestContext.JSValue(), payload)
 		if callErr == nil {
 			callErr = WriteNativeReply(c, sanitized.HTTPStatus, body)
 		}

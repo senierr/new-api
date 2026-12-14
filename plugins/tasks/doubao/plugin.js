@@ -826,6 +826,11 @@ export const native = {
     return task.data && typeof task.data === "object" && !Array.isArray(task.data) ? task.data : {};
   },
   error: function (ctx, error) {
+    const body = error && error.body && typeof error.body === "object" ? error.body : null;
+    // 上游错误体原样回显（含 code/message/param/type），保留官方错误码。
+    if (body && body.error && typeof body.error === "object" && !Array.isArray(body.error)) {
+      return { error: body.error };
+    }
     return { error: { code: ERROR_CODES[error.httpStatus] || "InternalServiceError", message: error.message } };
   },
 };

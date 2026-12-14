@@ -13,6 +13,9 @@ type TaskError struct {
 	StatusCode int    `json:"-"`
 	LocalError bool   `json:"-"`
 	Error      error  `json:"-"`
+	// NativeError 标记这是上游原样透传的错误：渲染时保留其 code 与原始
+	// 错误体，不按 HTTP 状态码归一化。
+	NativeError bool `json:"-"`
 }
 
 type TaskData interface {

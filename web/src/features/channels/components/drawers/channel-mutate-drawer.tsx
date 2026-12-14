@@ -2106,6 +2106,79 @@ export function ChannelMutateDrawer({
     />
   )
 
+  const seedanceTaskFields = (
+    <>
+      <FormField
+        control={form.control}
+        name='native_task_id'
+        render={({ field }) => (
+          <FormItem className='flex items-center justify-between px-4 py-3'>
+            <div className='space-y-0.5'>
+              <FormLabel>{t('Return upstream task ID')}</FormLabel>
+              <FormDescription>
+                {t(
+                  'Return the vendor task ID (e.g. cgt-...) instead of the gateway task_ ID'
+                )}
+              </FormDescription>
+            </div>
+            <FormControl>
+              <Switch
+                disabled={sensitiveLocked}
+                checked={field.value}
+                onCheckedChange={field.onChange}
+              />
+            </FormControl>
+          </FormItem>
+        )}
+      />
+      <FormField
+        control={form.control}
+        name='asset_access_key'
+        render={({ field }) => (
+          <FormItem className='px-4 py-3'>
+            <FormLabel>{t('Asset Access Key')}</FormLabel>
+            <FormDescription>
+              {t(
+                'Volcengine OpenAPI AccessKeyID used by the Seedance asset APIs'
+              )}
+            </FormDescription>
+            <FormControl>
+              <Input
+                disabled={sensitiveLocked}
+                placeholder='AKLT...'
+                {...field}
+                value={field.value || ''}
+              />
+            </FormControl>
+          </FormItem>
+        )}
+      />
+      <FormField
+        control={form.control}
+        name='asset_secret_key'
+        render={({ field }) => (
+          <FormItem className='px-4 py-3'>
+            <FormLabel>{t('Asset Secret Key')}</FormLabel>
+            <FormDescription>
+              {t(
+                'Volcengine OpenAPI SecretAccessKey used by the Seedance asset APIs'
+              )}
+            </FormDescription>
+            <FormControl>
+              <Input
+                type='password'
+                disabled={sensitiveLocked}
+                placeholder='SecretAccessKey'
+                {...field}
+                value={field.value || ''}
+              />
+            </FormControl>
+          </FormItem>
+        )}
+      />
+    </>
+  )
+
   const formatFields = currentType === 1 && (
     <FormField
       control={form.control}
@@ -5076,6 +5149,7 @@ export function ChannelMutateDrawer({
                 className='space-y-4 disabled:opacity-60'
               >
                 {taskPollingFields}
+                {seedanceTaskFields}
                 {proxyFields}
                 {httpProtocolFields}
                 {httpShardsFields}

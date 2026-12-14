@@ -218,6 +218,48 @@ func TaskErrorWrapper(err error, code string, statusCode int, upstreamURLs ...st
 	return taskError
 }
 
+// TaskErrorFromUpstreamBody 保留上游错误响应体：优先取
+// {"error":{"code","message",...}} 里的 code/message，并把原始错误对象放入
+// Data，供插件原生错误渲染原样回显，避免按 HTTP 状态码归一化。
+func TaskErrorFromUpstreamBody(body []byte, statusCode int, upstreamURLs ...string) *taskdto.TaskError {
+	code := "fail_to_fetch_task"
+	message := strings.TrimSpace(string(body))
+	var data any
+	var envelope struct {
+		Error json.RawMessage `json:"error"`
+	}
+	if len(body) > 0 && common.Unmarshal(body, &envelope) == nil && len(envelope.Error) > 0 {
+		var upstream struct {
+			Code    string `json:"code"`
+			Message string `json:"message"`
+		}
+		if common.Unmarshal(envelope.Error, &upstream) == nil {
+			if strings.TrimSpace(upstream.Code) != "" {
+				code = strings.TrimSpace(upstream.Code)
+			}
+			if strings.TrimSpace(upstream.Message) != "" {
+				message = strings.TrimSpace(upstream.Message)
+			}
+		}
+		var raw any
+		if common.Unmarshal(envelope.Error, &raw) == nil {
+			data = map[string]any{"error": raw}
+		}
+	}
+	if message == "" {
+		message = fmt.Sprintf("upstream returned status %d", statusCode)
+	}
+	message = common.MaskSensitiveInfo(message, upstreamURLs...)
+	return &taskdto.TaskError{
+		Code:        code,
+		Message:     message,
+		Data:        data,
+		StatusCode:  statusCode,
+		NativeError: true,
+		Error:       fmt.Errorf("%s", message),
+	}
+}
+
 // TaskErrorFromAPIError 将 PreConsumeBilling 返回的 NewAPIError 转换为 TaskError。
 func TaskErrorFromAPIError(apiErr *types.NewAPIError) *taskdto.TaskError {
 	if apiErr == nil {

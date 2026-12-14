@@ -773,6 +773,13 @@ func executeTaskSubmissionWith(
 
 	stage = "insert"
 	task := model.InitTask(result.Platform, relayInfo)
+	// 原生透传：渠道开启 native_task_id 时，对外任务 ID 使用上游真实 ID
+	// （如火山 cgt-...），提交前预生成的 PublicTaskID 只作为占位。
+	if relayInfo.ChannelOtherSettings.NativeTaskID {
+		if upstreamTaskID := strings.TrimSpace(result.UpstreamTaskID); upstreamTaskID != "" && upstreamTaskID != task.TaskID {
+			task.TaskID = upstreamTaskID
+		}
+	}
 	task.PrivateData.Execution = service.TaskExecutionSnapshotFromContext(c)
 	task.PrivateData.UpstreamTaskID = result.UpstreamTaskID
 	task.PrivateData.BillingSource = relayInfo.BillingSource

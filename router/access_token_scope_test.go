@@ -37,6 +37,9 @@ var accessTokenExemptRoutes = []string{
 	"GET /api/ratio_config",
 	"GET /api/user/groups",
 
+	// Relay 类：Seedance 素材接口透传，使用 sk token，不经过 dashboard 权限。
+	"POST /api/v3/asset",
+
 	// Anonymous account entry points.
 	"GET /api/verification",
 	"GET /api/reset_password",

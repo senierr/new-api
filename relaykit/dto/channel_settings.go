@@ -155,6 +155,13 @@ type ChannelOtherSettings struct {
 	// off, keyed by route (see pluginkit.RelayRouteKey). Only entries that
 	// differ from the route's default are kept.
 	PluginRoutes map[string]bool `json:"plugin_routes,omitempty"`
+	// NativeTaskID 让任务渠道对外返回上游真实任务 ID（如火山 cgt-...），
+	// 而不是网关生成的 task_ 公开 ID；默认关闭以保留多租户 ID 隔离。
+	NativeTaskID bool `json:"native_task_id,omitempty"`
+	// AssetAccessKey / AssetSecretKey 是火山素材接口（OpenAPI HMAC-SHA256
+	// 鉴权）使用的访问密钥；素材接口与视频任务通道不同，不能用 ark API key。
+	AssetAccessKey string `json:"asset_access_key,omitempty"`
+	AssetSecretKey string `json:"asset_secret_key,omitempty"`
 }
 
 func (s *ChannelOtherSettings) IsOpenRouterEnterprise() bool {
