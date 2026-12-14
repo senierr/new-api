@@ -147,7 +147,7 @@ func claudeMessagesToResponsesInput(messages []dto.ClaudeMessage) (json.RawMessa
 
 		blocks, err := message.ParseContent()
 		if err != nil {
-			return nil, fmt.Errorf("messages[%d].content: %w", messageIndex, err)
+			return nil, reasoning.AsClientError(fmt.Errorf("messages[%d].content: %w", messageIndex, err))
 		}
 		contentParts := make([]map[string]any, 0, len(blocks))
 		flushContent := func() {
@@ -181,6 +181,22 @@ func claudeMessagesToResponsesInput(messages []dto.ClaudeMessage) (json.RawMessa
 						"detail":    relaymedia.DefaultResponsesImageDetail,
 					})
 				}
+			case "video":
+				source := claudeSourceURL(block.Source)
+				if source == "" {
+					sourceType := ""
+					if block.Source != nil {
+						sourceType = block.Source.Type
+					}
+					return nil, reasoning.AsClientError(fmt.Errorf(
+						"messages[%d].content[%d]: OpenAI Responses cannot reference a Claude video with source type %q",
+						messageIndex, blockIndex, sourceType,
+					))
+				}
+				contentParts = append(contentParts, map[string]any{
+					"type":      "input_video",
+					"video_url": map[string]any{"url": source},
+				})
 			case "document":
 				if source := claudeSourceURL(block.Source); source != "" {
 					contentParts = append(contentParts, map[string]any{
@@ -214,6 +230,13 @@ func claudeMessagesToResponsesInput(messages []dto.ClaudeMessage) (json.RawMessa
 					"call_id": block.ToolUseId,
 					"output":  output,
 				})
+			case "thinking", "redacted_thinking":
+				// Assistant reasoning blocks have no Responses content part; omit them.
+			default:
+				return nil, reasoning.AsClientError(fmt.Errorf(
+					"messages[%d].content[%d]: unsupported Claude content block type %q",
+					messageIndex, blockIndex, block.Type,
+				))
 			}
 		}
 		flushContent()
@@ -227,7 +250,7 @@ func claudeToolsToResponsesTools(value any) (json.RawMessage, error) {
 	}
 	tools, err := kitutil.Any2Type[[]dto.Tool](value)
 	if err != nil {
-		return nil, fmt.Errorf("invalid Claude tools: %w", err)
+		return nil, reasoning.AsClientError(fmt.Errorf("invalid Claude tools: %w", err))
 	}
 	converted := make([]map[string]any, 0, len(tools))
 	for _, tool := range tools {
@@ -251,7 +274,7 @@ func claudeToolChoiceToResponses(value any) (json.RawMessage, json.RawMessage, e
 	}
 	choice, err := kitutil.Any2Type[dto.ClaudeToolChoice](value)
 	if err != nil {
-		return nil, nil, fmt.Errorf("invalid Claude tool_choice: %w", err)
+		return nil, nil, reasoning.AsClientError(fmt.Errorf("invalid Claude tool_choice: %w", err))
 	}
 
 	var converted any
@@ -265,7 +288,7 @@ func claudeToolChoiceToResponses(value any) (json.RawMessage, json.RawMessage, e
 	case "tool":
 		converted = map[string]any{"type": "function", "name": choice.Name}
 	default:
-		return nil, nil, fmt.Errorf("unsupported Claude tool_choice type %q", choice.Type)
+		return nil, nil, reasoning.AsClientError(fmt.Errorf("unsupported Claude tool_choice type %q", choice.Type))
 	}
 	toolChoice, err := kitutil.Marshal(converted)
 	if err != nil {

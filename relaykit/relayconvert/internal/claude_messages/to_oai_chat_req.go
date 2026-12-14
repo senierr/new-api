@@ -101,20 +101,24 @@ func ClaudeMessagesRequestToOpenAIChat(ctx context.Context, claudeRequest dto.Cl
 		openAIRequest.Stop = claudeRequest.StopSequences
 	}
 
-	tools, _ := kitutil.Any2Type[[]dto.Tool](claudeRequest.Tools)
-	openAITools := make([]dto.ToolCallRequest, 0)
-	for _, claudeTool := range tools {
-		openAITool := dto.ToolCallRequest{
-			Type: "function",
-			Function: dto.FunctionRequest{
-				Name:        claudeTool.Name,
-				Description: claudeTool.Description,
-				Parameters:  claudeTool.InputSchema,
-			},
+	if claudeRequest.Tools != nil {
+		tools, err := kitutil.Any2Type[[]dto.Tool](claudeRequest.Tools)
+		if err != nil {
+			return nil, reasoning.AsClientError(fmt.Errorf("invalid Claude tools: %w", err))
 		}
-		openAITools = append(openAITools, openAITool)
+		openAITools := make([]dto.ToolCallRequest, 0, len(tools))
+		for _, claudeTool := range tools {
+			openAITools = append(openAITools, dto.ToolCallRequest{
+				Type: "function",
+				Function: dto.FunctionRequest{
+					Name:        claudeTool.Name,
+					Description: claudeTool.Description,
+					Parameters:  claudeTool.InputSchema,
+				},
+			})
+		}
+		openAIRequest.Tools = openAITools
 	}
-	openAIRequest.Tools = openAITools
 
 	openAIMessages := make([]dto.Message, 0)
 	if claudeRequest.System != nil {
@@ -171,7 +175,7 @@ func ClaudeMessagesRequestToOpenAIChat(ctx context.Context, claudeRequest dto.Cl
 		} else {
 			content, err := claudeMessage.ParseContent()
 			if err != nil {
-				return nil, err
+				return nil, reasoning.AsClientError(fmt.Errorf("messages[%d].content: %w", messageIndex, err))
 			}
 			var toolCalls []dto.ToolCallRequest
 			mediaMessages := make([]dto.MediaContent, 0, len(content))
@@ -206,6 +210,22 @@ func ClaudeMessagesRequestToOpenAIChat(ctx context.Context, claudeRequest dto.Cl
 					mediaMessages = append(mediaMessages, dto.MediaContent{
 						Type:     "image_url",
 						ImageUrl: &dto.MessageImageUrl{Url: url},
+					})
+				case "video":
+					url := claudeImageSourceURL(mediaMsg.Source)
+					if url == "" {
+						sourceType := ""
+						if mediaMsg.Source != nil {
+							sourceType = mediaMsg.Source.Type
+						}
+						return nil, reasoning.AsClientError(fmt.Errorf(
+							"messages[%d].content[%d]: OpenAI Chat Completions cannot reference a Claude video with source type %q",
+							messageIndex, blockIndex, sourceType,
+						))
+					}
+					mediaMessages = append(mediaMessages, dto.MediaContent{
+						Type:     dto.ContentTypeVideoUrl,
+						VideoUrl: &dto.MessageVideoUrl{Url: url},
 					})
 				case "document":
 					if mediaMsg.Source != nil && mediaMsg.Source.Type == "text" {
@@ -264,6 +284,13 @@ func ClaudeMessagesRequestToOpenAIChat(ctx context.Context, claudeRequest dto.Cl
 						mediaMessages = append(mediaMessages, media...)
 					}
 					openAIMessages = append(openAIMessages, oaiToolMessage)
+				case "thinking", "redacted_thinking":
+					// Assistant reasoning blocks have no Chat content part; omit them.
+				default:
+					return nil, reasoning.AsClientError(fmt.Errorf(
+						"messages[%d].content[%d]: unsupported Claude content block type %q",
+						messageIndex, blockIndex, mediaMsg.Type,
+					))
 				}
 			}
 

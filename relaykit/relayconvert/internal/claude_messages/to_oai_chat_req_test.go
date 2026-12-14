@@ -6,6 +6,7 @@ import (
 
 	"github.com/QuantumNous/new-api/relaykit/dto"
 	"github.com/QuantumNous/new-api/relaykit/relayconvert/convmeta"
+	"github.com/QuantumNous/new-api/relaykit/relayconvert/reasoning"
 	"github.com/samber/lo"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -148,4 +149,74 @@ func TestClaudeMessagesRequestToOpenAIChatKeepsParallelToolResultsContiguous(t *
 	assert.Equal(t, dto.ContentTypeImageURL, parts[0].Type)
 	require.NotNil(t, parts[0].GetImageMedia())
 	assert.Equal(t, dataURL, parts[0].GetImageMedia().Url)
+}
+
+func TestClaudeMessagesRequestToOpenAIChatMapsVideoAndRejectsUnsupportedBlocks(t *testing.T) {
+	t.Run("video becomes video_url", func(t *testing.T) {
+		got, err := ClaudeMessagesRequestToOpenAIChat(context.Background(), dto.ClaudeRequest{
+			Model:     "claude-test",
+			MaxTokens: lo.ToPtr(uint(64)),
+			Messages: []dto.ClaudeMessage{{
+				Role: "user",
+				Content: []dto.ClaudeMediaMessage{{
+					Type:   "video",
+					Source: &dto.ClaudeMessageSource{Type: "url", Url: "https://example.com/clip.mp4"},
+				}},
+			}},
+		}, &convmeta.Values{})
+		require.NoError(t, err)
+		require.Len(t, got.Messages, 1)
+		parts := got.Messages[0].ParseContent()
+		require.Len(t, parts, 1)
+		assert.Equal(t, dto.ContentTypeVideoUrl, parts[0].Type)
+		require.NotNil(t, parts[0].GetVideoUrl())
+		assert.Equal(t, "https://example.com/clip.mp4", parts[0].GetVideoUrl().Url)
+	})
+
+	t.Run("input_audio is a client error", func(t *testing.T) {
+		_, err := ClaudeMessagesRequestToOpenAIChat(context.Background(), dto.ClaudeRequest{
+			Model:     "claude-test",
+			MaxTokens: lo.ToPtr(uint(64)),
+			Messages: []dto.ClaudeMessage{{
+				Role: "user",
+				Content: []dto.ClaudeMediaMessage{{
+					Type: "input_audio",
+				}},
+			}},
+		}, &convmeta.Values{})
+		require.Error(t, err)
+		require.True(t, reasoning.IsClientError(err))
+		assert.Contains(t, err.Error(), `unsupported Claude content block type "input_audio"`)
+	})
+
+	t.Run("thinking blocks are omitted", func(t *testing.T) {
+		got, err := ClaudeMessagesRequestToOpenAIChat(context.Background(), dto.ClaudeRequest{
+			Model:     "claude-test",
+			MaxTokens: lo.ToPtr(uint(64)),
+			Messages: []dto.ClaudeMessage{{
+				Role: "assistant",
+				Content: []dto.ClaudeMediaMessage{
+					{Type: "thinking", Thinking: lo.ToPtr("plan")},
+					{Type: "text", Text: lo.ToPtr("hello")},
+				},
+			}},
+		}, &convmeta.Values{})
+		require.NoError(t, err)
+		require.Len(t, got.Messages, 1)
+		parts := got.Messages[0].ParseContent()
+		require.Len(t, parts, 1)
+		assert.Equal(t, "hello", parts[0].Text)
+	})
+
+	t.Run("invalid tools is a client error", func(t *testing.T) {
+		_, err := ClaudeMessagesRequestToOpenAIChat(context.Background(), dto.ClaudeRequest{
+			Model:     "claude-test",
+			MaxTokens: lo.ToPtr(uint(64)),
+			Tools:     map[string]any{"not": "an array"},
+			Messages:  []dto.ClaudeMessage{{Role: "user", Content: "hi"}},
+		}, &convmeta.Values{})
+		require.Error(t, err)
+		require.True(t, reasoning.IsClientError(err))
+		assert.Contains(t, err.Error(), "invalid Claude tools")
+	})
 }

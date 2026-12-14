@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/MoeForge/moego/json"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	kitreasoning "github.com/QuantumNous/new-api/relaykit/relayconvert/reasoning"
 	"github.com/QuantumNous/new-api/relaykit/types"
@@ -21,8 +22,17 @@ func newConvertRequestFailedError(c *gin.Context, info *relaycommon.RelayInfo, e
 		info.RecordConversionDiagnostics(c, loss.Diagnostics)
 		return types.NewErrorWithStatusCode(err, types.ErrorCodeConvertRequestFailed, http.StatusBadRequest, types.ErrOptionWithSkipRetry())
 	}
-	if kitreasoning.IsClientError(err) {
+	if kitreasoning.IsClientError(err) || isRequestJSONError(err) {
 		return types.NewErrorWithStatusCode(err, types.ErrorCodeConvertRequestFailed, http.StatusBadRequest, types.ErrOptionWithSkipRetry())
 	}
 	return types.NewError(err, types.ErrorCodeConvertRequestFailed, types.ErrOptionWithSkipRetry())
+}
+
+// isRequestJSONError reports malformed or mistyped client JSON. The host JSON
+// codec is moego/json; its syntax and type errors are the ones conversion
+// and request parsing actually surface.
+func isRequestJSONError(err error) bool {
+	var syntaxErr *json.SyntaxError
+	var typeErr *json.UnmarshalTypeError
+	return errors.As(err, &syntaxErr) || errors.As(err, &typeErr)
 }

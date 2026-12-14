@@ -10,6 +10,7 @@ import (
 	"github.com/QuantumNous/new-api/relaykit/dto"
 	"github.com/QuantumNous/new-api/relaykit/relayconvert/convmeta"
 	kitutil "github.com/QuantumNous/new-api/relaykit/relayconvert/kitutil"
+	"github.com/QuantumNous/new-api/relaykit/relayconvert/reasoning"
 	"github.com/QuantumNous/new-api/relaykit/types"
 )
 
@@ -368,23 +369,23 @@ func extractClaudeRequest(request any) (any, Set, error) {
 	if source.Tools != nil {
 		rawTools, err := rawJSON(source.Tools)
 		if err != nil {
-			return nil, Set{}, fmt.Errorf("invalid Claude tools: %w", err)
+			return nil, Set{}, reasoning.AsClientError(fmt.Errorf("invalid Claude tools: %w", err))
 		}
 		var tools []json.RawMessage
 		if err := kitutil.Unmarshal(rawTools, &tools); err != nil {
-			return nil, Set{}, fmt.Errorf("invalid Claude tools: %w", err)
+			return nil, Set{}, reasoning.AsClientError(fmt.Errorf("invalid Claude tools: %w", err))
 		}
 		for index, rawTool := range tools {
 			definition, err := decodeClaudeDefinition(rawTool)
 			if err != nil {
-				return nil, Set{}, fmt.Errorf("tools[%d]: %w", index, err)
+				return nil, Set{}, reasoning.AsClientError(fmt.Errorf("tools[%d]: %w", index, err))
 			}
 			set.Definitions = append(set.Definitions, definition)
 		}
 	}
 	choice, err := decodeClaudeChoice(source.ToolChoice, set.Definitions)
 	if err != nil {
-		return nil, Set{}, err
+		return nil, Set{}, reasoning.AsClientError(err)
 	}
 	set.Choice = choice
 
